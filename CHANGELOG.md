@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [14.1.11](https://github.com/mojaloop/email-notifier/compare/v14.1.10...v14.1.11) (2026-12-04)
+
+
+### Chore
+
+* **deps:** update dependencies, apply security patches and move to Node 26 ([#249](https://github.com/mojaloop/email-notifier/issues/249)) ([2bb0b9c](https://github.com/mojaloop/email-notifier/commit/2bb0b9cd18674ac53174941ba85550a675209b12))
+* **sbom:** update sbom [skip ci] ([263f203](https://github.com/mojaloop/email-notifier/commit/263f20303eb482e592d9179a209ac674189b1572))
+
 ### [14.1.10](https://github.com/mojaloop/email-notifier/compare/v14.1.9...v14.1.10) (2026-10-10)
 
 
