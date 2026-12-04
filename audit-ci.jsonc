@@ -6,17 +6,18 @@
   "allowlist": [
     // NOTE: Please add as much information as possible to any items added to the allowList
     //
-    // Only one advisory in this tree has no usable fix. Everything else is patched with a
-    // real npm override in package.json rather than suppressed here.
+    // Only advisories with no patched release inside the range their consumers ask for are
+    // listed here. Everything else is patched with a scoped npm override in package.json.
+    // All three are dev-only (test coverage and the dev file watcher), never on a runtime path.
     //
-    // GHSA-vfj7-8cjw-p6xm - braces: no patched release exists in any major - the advisory
-    // covers "<= 3.0.3" and 3.0.3 is the newest version published. Its only path is
-    // nodemon@3.1.14 -> chokidar@3.6.0 -> braces. nodemon 3.1.14 is the latest release and
-    // still declares chokidar ^3. chokidar 4 has dropped braces, so forcing it was tried:
-    // unit tests still pass, but `npm run dev` (nodemon) then crashes on its first restart
-    // with "spawn EBADF" - reproduced twice, while chokidar 3 restarts cleanly with the same
-    // harness. Dev-only watcher, never on a runtime path. Revisit when nodemon moves to
-    // chokidar 4 or braces 3.0.4 ships.
-    "GHSA-vfj7-8cjw-p6xm"
+    // GHSA-qxr8-q827-836c - glob ">=13.0.5 <=14.0.5": the only fix is glob 14.0.6+, and every
+    // consumer asks for glob ^13 (nyc@18.0.0 and test-exclude@8.0.0, both the latest releases).
+    // glob@13 is already overridden to 13.0.7, the newest 13.x. Revisit when nyc moves to glob 14.
+    "GHSA-qxr8-q827-836c",
+    // GHSA-g3hv-75wg-m249 (">=7.0.0 <11.0.1") and GHSA-c859-jr93-m5j4 (">=7.4.0 <=11.0.7") -
+    // minimatch: fixed only in 11.0.8+, while nodemon@3.1.14, glob@13 and test-exclude@8 all
+    // ask for minimatch ^10, and 10.2.6 is the newest 10.x. Revisit when those move to 11.
+    "GHSA-g3hv-75wg-m249",
+    "GHSA-c859-jr93-m5j4"
   ]
 }
