@@ -119,5 +119,40 @@ Test('Setup test', async setupTest => {
     }
   })
 
+  await setupTest.test('stop should', async assert => {
+    const serverStub = { stop: sandbox.stub().resolves() }
+    createHealthCheckServerStub.resolves(serverStub)
+    const unsubscribe = sandbox.stub()
+    subStub.subscribe.returns({ unsubscribe })
+    ConsumerStub.disconnectAll = sandbox.stub().resolves()
+
+    await setupProxy.setup()
+    await setupProxy.stop()
+    await setupProxy.stop()
+
+    assert.ok(unsubscribe.calledOnce, 'email pipeline unsubscribed once')
+    assert.ok(serverStub.stop.calledOnce, 'health check server stopped once')
+    assert.ok(serverStub.stop.calledBefore(ConsumerStub.disconnectAll), 'server stops before the consumer')
+    assert.equal(ConsumerStub.disconnectAll.callCount, 2, 'consumer disconnect is safe to repeat')
+    assert.end()
+  })
+
+  await setupTest.test('stop after a failed start should', async assert => {
+    ConsumerStub.registerNotificationHandler.rejects(new Error('broker down'))
+    ConsumerStub.disconnectAll = sandbox.stub().resolves()
+
+    try {
+      await setupProxy.setup()
+      assert.fail('setup should have rejected')
+    } catch (err) {
+      assert.equal(err.message, 'broker down', 'setup rejects')
+    }
+    await setupProxy.stop()
+
+    assert.ok(createHealthCheckServerStub.notCalled, 'health check server never started')
+    assert.ok(ConsumerStub.disconnectAll.calledOnce, 'consumer still disconnected')
+    assert.end()
+  })
+
   setupTest.end()
 })

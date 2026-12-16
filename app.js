@@ -28,11 +28,9 @@
 
 'use strict'
 
-const setup = require('./src/setup').setup
-const Logger = require('@mojaloop/central-services-logger')
+const { Util } = require('@mojaloop/central-services-shared')
+const { setup, stop } = require('./src/setup')
 
-try {
-  setup()
-} catch (err) {
-  Logger.info(`Notifier throws an error ${err}`)
-}
+// startingProcess owns the process exit: SIGINT/SIGTERM, a crash or a failed start run stop()
+// to release the Kafka consumer and the health check server before the process exits.
+Util.startingProcess(setup, stop)

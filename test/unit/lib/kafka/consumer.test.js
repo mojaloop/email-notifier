@@ -361,5 +361,31 @@ Test('Consumer', ConsumerTest => {
     registerTests.end()
   })
 
+  ConsumerTest.test('disconnectAll should', disconnectAllTest => {
+    disconnectAllTest.test('disconnect each consumer once and forget every topic', async test => {
+      // Arrange
+      const ConsumerProxy = rewire(`${src}/lib/kafka/consumer`)
+      const shared = { disconnect: sandbox.stub().callsFake(cb => cb()) }
+      const other = { disconnect: sandbox.stub().callsFake(cb => cb(new Error('already disconnected'))) }
+      ConsumerProxy.__set__('listOfConsumers', {
+        'topic-a': { consumer: shared },
+        'topic-b': { consumer: shared },
+        'topic-c': { consumer: other }
+      })
+
+      // Act
+      await ConsumerProxy.disconnectAll()
+      await ConsumerProxy.disconnectAll()
+
+      // Assert
+      test.equal(shared.disconnect.callCount, 1, 'shared consumer disconnected once')
+      test.equal(other.disconnect.callCount, 1, 'a disconnect error does not stop the others')
+      test.deepEqual(ConsumerProxy.getListOfTopics(), [], 'no topics left')
+      test.end()
+    })
+
+    disconnectAllTest.end()
+  })
+
   ConsumerTest.end()
 })

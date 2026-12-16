@@ -45,6 +45,20 @@ const packageJson = require('../package.json')
 const Observables = require('./observables')
 const Config = require('./lib/config')
 
+const SERVER_STOP_TIMEOUT_MS = 5000
+
+let healthCheckServer = null
+let emailSubscription = null
+
+/**
+ * @function setup
+ *
+ * @description Connects the notification consumer, starts the health check server and subscribes
+ *   the email pipeline to the notification topic. Run it through Util.startingProcess, which calls
+ *   stop() on SIGINT/SIGTERM, a crash or a failed start.
+ *
+ * @returns {Promise<true>}
+ */
 const setup = async () => {
   const hubName = Config.get('HUB_PARTICIPANT').NAME
   await Consumer.registerNotificationHandler()
@@ -55,7 +69,7 @@ const setup = async () => {
     getSubServiceHealthBroker,
     getSubServiceHealthSMTP
   ])
-  await createHealthCheckServer(Config.get('PORT'), defaultHealthHandler(healthCheck))
+  healthCheckServer = await createHealthCheckServer(Config.get('PORT'), defaultHealthHandler(healthCheck))
 
   const topicObservable = Rx.Observable.create((observer) => {
     consumer.on('message', async (data) => {
@@ -74,12 +88,35 @@ const setup = async () => {
     return Rx.onErrorResumeNext(emailNotification)
   }))
 
-  emailNotification.subscribe(result => {
+  emailSubscription = emailNotification.subscribe(result => {
     Logger.info(result)
   })
   return true
 }
 
+/**
+ * @function stop
+ *
+ * @description Releases what setup() opened, in reverse order: the email pipeline subscription,
+ *   the health check server, then the Kafka consumer. Safe to call more than once and after a
+ *   partial start.
+ *
+ * @returns {Promise<void>}
+ */
+const stop = async () => {
+  if (emailSubscription) {
+    emailSubscription.unsubscribe()
+    emailSubscription = null
+  }
+  if (healthCheckServer) {
+    const server = healthCheckServer
+    healthCheckServer = null
+    await server.stop({ timeout: SERVER_STOP_TIMEOUT_MS })
+  }
+  await Consumer.disconnectAll()
+}
+
 module.exports = {
-  setup
+  setup,
+  stop
 }
