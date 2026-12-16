@@ -97,23 +97,37 @@ const setup = async () => {
 /**
  * @function stop
  *
- * @description Releases what setup() opened, in reverse order: the email pipeline subscription,
- *   the health check server, then the Kafka consumer. Safe to call more than once and after a
- *   partial start.
+ * @description Releases what setup() opened: the health check server first, then the email
+ *   pipeline subscription, then the Kafka consumer. Every step runs even if an earlier one fails;
+ *   the failures are thrown together at the end as an AggregateError. Safe to call more than once
+ *   and after a partial start.
  *
  * @returns {Promise<void>}
+ * @throws {AggregateError} - if any step failed
  */
 const stop = async () => {
-  if (emailSubscription) {
-    emailSubscription.unsubscribe()
-    emailSubscription = null
+  const steps = [
+    async () => {
+      const server = healthCheckServer
+      healthCheckServer = null
+      await server?.stop({ timeout: SERVER_STOP_TIMEOUT_MS })
+    },
+    () => {
+      const subscription = emailSubscription
+      emailSubscription = null
+      subscription?.unsubscribe()
+    },
+    () => Consumer.disconnectAll()
+  ]
+  const failures = []
+  for (const step of steps) {
+    try {
+      await step()
+    } catch (err) {
+      failures.push(err)
+    }
   }
-  if (healthCheckServer) {
-    const server = healthCheckServer
-    healthCheckServer = null
-    await server.stop({ timeout: SERVER_STOP_TIMEOUT_MS })
-  }
-  await Consumer.disconnectAll()
+  if (failures.length) throw new AggregateError(failures, 'stop failed')
 }
 
 module.exports = {
