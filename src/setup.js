@@ -72,11 +72,18 @@ const setup = async () => {
   healthCheckServer = await createHealthCheckServer(Config.get('PORT'), defaultHealthHandler(healthCheck))
 
   const topicObservable = Rx.Observable.create((observer) => {
+    // Nothing awaits this listener, so an error here (e.g. commitMessageSync failing during a
+    // rebalance) would be an unhandled rejection, which ends the process under logger 12 and
+    // Util.startingProcess. Log it and keep consuming instead.
     consumer.on('message', async (data) => {
-      Logger.info(`Central-Event-Processor :: Topic ${topicName} :: Payload: \n${JSON.stringify(data.value, null, 2)}`)
-      observer.next(data)
-      if (!Consumer.isConsumerAutoCommitEnabled(topicName)) {
-        consumer.commitMessageSync(data)
+      try {
+        Logger.info(`Central-Event-Processor :: Topic ${topicName} :: Payload: \n${JSON.stringify(data.value, null, 2)}`)
+        observer.next(data)
+        if (!Consumer.isConsumerAutoCommitEnabled(topicName)) {
+          consumer.commitMessageSync(data)
+        }
+      } catch (err) {
+        Logger.error(`Email Notifier: failed to handle or commit message on ${topicName} (partition ${data?.partition}, offset ${data?.offset})`, err)
       }
     })
   })
