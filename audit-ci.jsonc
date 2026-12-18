@@ -8,12 +8,17 @@
     //
     // Only advisories with no patched release inside the range their consumers ask for are
     // listed here. Everything else is patched with a scoped npm override in package.json.
-    // All three are dev-only (test coverage and the dev file watcher), never on a runtime path.
+    // All four are dev-only (test coverage and the dev file watcher), never on a runtime path.
     //
     // GHSA-qxr8-q827-836c - glob ">=13.0.5 <=14.0.5": the only fix is glob 14.0.6+, and every
     // consumer asks for glob ^13 (nyc@18.0.0 and test-exclude@8.0.0, both the latest releases).
     // glob@13 is already overridden to 13.0.7, the newest 13.x. Revisit when nyc moves to glob 14.
     "GHSA-qxr8-q827-836c",
+    // GHSA-c6wh-w8c3-cv3g - glob "<=14.0.5": fixed only in glob 14.0.6, and no consumer asks for glob 14.
+    // glob 13.0.7 (newest 13.x) via nyc@18.0.0, test-exclude@8.0.0 and rimraf 6; glob 7.2.3 (newest 7.x) via
+    // tape@5.11.0, rxjs-report-usage (rxjs-marbles) and rimraf 3 (eslint -> file-entry-cache -> flat-cache);
+    // glob 6.0.4 (newest 6.x) via tapes@4.1.0. Revisit when they move to glob 14.
+    "GHSA-c6wh-w8c3-cv3g",
     // GHSA-g3hv-75wg-m249 (">=7.0.0 <11.0.1") and GHSA-c859-jr93-m5j4 (">=7.4.0 <=11.0.7") -
     // minimatch: fixed only in 11.0.8+, while nodemon@3.1.14, glob@13 and test-exclude@8 all
     // ask for minimatch ^10, and 10.2.6 is the newest 10.x. Revisit when those move to 11.

@@ -194,8 +194,30 @@ const isConnected = async topicName => {
   return true
 }
 
+/**
+ * @function disconnectAll
+ *
+ * @description Disconnects every registered consumer from the broker and forgets it, so a second
+ *   call (or a later health check) finds nothing to disconnect.
+ *
+ * @returns {Promise<void>} - resolves once every consumer has disconnected
+ */
+const disconnectAll = async () => {
+  const consumers = new Set(Object.values(listOfConsumers).map(entry => entry.consumer))
+  Object.keys(listOfConsumers).forEach(topicName => { delete listOfConsumers[topicName] })
+  for (const consumer of consumers) {
+    await new Promise((resolve) => {
+      consumer.disconnect((err) => {
+        if (err) Logger.warn(`Consumer::disconnectAll - error: ${err.message}`)
+        resolve()
+      })
+    })
+  }
+}
+
 module.exports = {
   createHandler,
+  disconnectAll,
   getConsumer,
   getListOfTopics,
   isConsumerAutoCommitEnabled,
