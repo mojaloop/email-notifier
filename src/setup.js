@@ -75,7 +75,7 @@ const setup = async () => {
     // Nothing awaits this listener, so an error here (e.g. commitMessageSync failing during a
     // rebalance) would be an unhandled rejection, which ends the process under logger 12 and
     // Util.startingProcess. Log it and keep consuming instead.
-    consumer.on('message', async (data) => {
+    const listener = async (data) => {
       try {
         Logger.info(`Central-Event-Processor :: Topic ${topicName} :: Payload: \n${JSON.stringify(data.value, null, 2)}`)
         observer.next(data)
@@ -85,7 +85,13 @@ const setup = async () => {
       } catch (err) {
         Logger.error(`Email Notifier: failed to handle or commit message on ${topicName} (partition ${data?.partition}, offset ${data?.offset})`, err)
       }
-    })
+    }
+    consumer.on('message', listener)
+    // Remove the listener when this subscription ends: catchError resubscribes after every
+    // pipeline error, and stop() unsubscribes before the consumer disconnects. A listener left
+    // behind would handle each message once more per resubscription, and after stop() would
+    // commit messages that nothing processes.
+    return () => consumer.removeListener('message', listener)
   })
 
   const fltr = filter(data => data.value.from === hubName)

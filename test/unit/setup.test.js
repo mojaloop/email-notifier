@@ -1,3 +1,5 @@
+const { EventEmitter } = require('node:events')
+const Rx = require('rxjs')
 const Sinon = require('sinon')
 const Test = require('tapes')(require('tape'))
 const Proxyquire = require('proxyquire')
@@ -256,6 +258,71 @@ Test('Setup test', async setupTest => {
     assert.deepEqual(rejections, [], 'no unhandled rejection escapes')
     assert.ok(conStub.commitMessageSync.notCalled, 'nothing committed')
     assert.equal(loggerError.firstCall.args[1], lookupError, 'lookup failure logged as an error')
+    assert.end()
+  })
+
+  // Loads setup with the real rxjs, so the pipeline subscribes, errors and resubscribes for real,
+  // against a consumer that is a plain EventEmitter.
+  const setupWithRealRx = () => {
+    const consumer = new EventEmitter()
+    consumer.commitMessageSync = sandbox.stub()
+    ConsumerStub.getConsumer.returns(consumer)
+    ConsumerStub.isConsumerAutoCommitEnabled.returns(false)
+    ConsumerStub.disconnectAll = sandbox.stub().resolves()
+    createHealthCheckServerStub.resolves({ stop: sandbox.stub().resolves() })
+    const setupReal = Proxyquire('../../src/setup', {
+      './observables': ObservablesStub,
+      '@mojaloop/central-services-health': {
+        createHealthCheckServer: createHealthCheckServerStub,
+        defaultHealthHandler: () => {}
+      },
+      '@mojaloop/central-services-shared': {
+        HealthCheck: { HealthCheck: class HealthCheckStubbed {} }
+      },
+      './lib/utility': UtilityStub,
+      './lib/kafka/consumer': ConsumerStub
+    })
+    return { consumer, setupReal }
+  }
+
+  const hubMessage = (offset) => ({ value: { from: Config.get('HUB_PARTICIPANT').NAME }, partition: 0, offset })
+
+  await setupTest.test('pipeline resubscription after an error should not add message listeners', async assert => {
+    sandbox.stub(Logger, 'info')
+    ObservablesStub.actionObservable = sandbox.stub().returns(Rx.throwError(() => new Error('SMTP down')))
+    const { consumer, setupReal } = setupWithRealRx()
+
+    await setupReal.setup()
+    assert.equal(consumer.listenerCount('message'), 1, 'one message listener after setup')
+    for (let offset = 1; offset <= 3; offset++) {
+      consumer.emit('message', hubMessage(offset))
+      await new Promise(resolve => setImmediate(resolve))
+      assert.equal(consumer.listenerCount('message'), 1, `still one message listener after pipeline error ${offset}`)
+    }
+    assert.equal(ObservablesStub.actionObservable.callCount, 3, 'each message processed once')
+    assert.equal(consumer.commitMessageSync.callCount, 3, 'each message committed once')
+
+    await setupReal.stop()
+    assert.end()
+  })
+
+  await setupTest.test('message after the pipeline is unsubscribed should be neither passed on nor committed', async assert => {
+    sandbox.stub(Logger, 'info')
+    ObservablesStub.actionObservable = sandbox.stub().returns(Rx.of('sent'))
+    const { consumer, setupReal } = setupWithRealRx()
+
+    await setupReal.setup()
+    consumer.emit('message', hubMessage(1))
+    await new Promise(resolve => setImmediate(resolve))
+    assert.equal(ObservablesStub.actionObservable.callCount, 1, 'message before stop processed')
+    assert.equal(consumer.commitMessageSync.callCount, 1, 'message before stop committed')
+
+    await setupReal.stop()
+    assert.equal(consumer.listenerCount('message'), 0, 'message listener removed by stop')
+    consumer.emit('message', hubMessage(2))
+    await new Promise(resolve => setImmediate(resolve))
+    assert.equal(ObservablesStub.actionObservable.callCount, 1, 'message after stop not passed on')
+    assert.equal(consumer.commitMessageSync.callCount, 1, 'message after stop not committed')
     assert.end()
   })
 
